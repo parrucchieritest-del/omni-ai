@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#060913" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>OMNI — Super Assistente</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- PIN Lock Overlay (Wi-Fi unauthenticated) -->
+  <div id="auth-overlay" class="overlay hidden">
+    <div class="auth-card glass">
+      <img src="./icon.svg" alt="OMNI" class="auth-logo" />
+      <h1>OMNI</h1>
+      <p class="muted">Inserisci il PIN a 6 cifre mostrato sul PC o scansiona il QR Code dalla scheda Connetti.</p>
+      <input id="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off" />
+      <button id="pin-submit" class="btn primary full">Sblocca Assistente</button>
+      <p id="pin-error" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- Reminder Toast -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- App Shell -->
+  <div class="app-shell">
+    <!-- Sidebar (Desktop) / Bottom Bar (Mobile) -->
+    <nav class="nav-rail glass">
+      <div class="brand">
+        <img src="./icon.svg" alt="OMNI" class="brand-icon" />
+        <div class="brand-text">
+          <div class="brand-title">OMNI</div>
+          <div class="brand-sub"><span id="ws-dot" class="dot offline"></span> <span id="ws-label">Connessione...</span></div>
+        </div>
+      </div>
+
+      <div class="nav-items">
+        <button class="nav-btn active" data-tab="chat">
+          <span class="nav-ico">💬</span>
+          <span class="nav-lbl">Chat</span>
+        </button>
+        <button class="nav-btn" data-tab="phone">
+          <span class="nav-ico">📱</span>
+          <span class="nav-lbl">Telefono</span>
+        </button>
+        <button class="nav-btn" data-tab="memory">
+          <span class="nav-ico">🧠</span>
+          <span class="nav-lbl">Memoria</span>
+        </button>
+        <button class="nav-btn" data-tab="tasks">
+          <span class="nav-ico">✅</span>
+          <span class="nav-lbl">Task</span>
+        </button>
+        <button class="nav-btn" data-tab="connect">
+          <span class="nav-ico">📡</span>
+          <span class="nav-lbl">Connetti</span>
+        </button>
+      </div>
+
+      <div class="nav-footer desktop-only">
+        <div class="mini-status">
+          <div><span id="adb-dot-side" class="dot offline"></span> ADB: <strong id="adb-side-txt">Off</strong></div>
+          <div>PC CPU: <strong id="pc-cpu-side">--%</strong></div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-area">
+      <!-- HTTPS Warning Banner (if phone opened on http://<LAN_IP>) -->
+      <div id="https-banner" class="https-banner hidden">
+        <span>⚠️ Per usare microfono e fotocamera sul telefono apri la versione sicura HTTPS.</span>
+        <a id="https-link" href="#" class="btn small primary">Passa a HTTPS</a>
+      </div>
+
+      <!-- 1-Tap PWA Install Banner (Android / Desktop Chrome) -->
+      <div id="install-pwa-banner" class="info-banner hidden" style="margin: 8px 12px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+        <span>📲 Installa <strong>OMNI</strong> con l'icona sulla schermata Home</span>
+        <button id="install-pwa-btn" class="btn small primary">Installa Ora</button>
+      </div>
+
+      <!-- TAB 1: CHAT & VOCE -->
+      <section id="tab-chat" class="tab-panel active">
+        <header class="panel-header glass">
+          <div class="header-left">
+            <select id="conv-select" class="conv-select" title="Conversazione"></select>
+            <button id="new-conv-btn" class="icon-btn" title="Nuova chat">＋</button>
+          </div>
+          <div class="header-right">
+            <button id="mode-badge" class="mode-pill mode-auto" title="Modalità attiva (tocca per gestire)">☁️ Autonomo</button>
+            <button id="voice-reply-toggle" class="pill-btn" title="Risposta vocale automatica">
+              <span id="voice-reply-ico">🔇</span> <span class="hide-xs">Voce</span>
+            </button>
+            <span id="device-badge" class="badge">PC</span>
+          </div>
+        </header>
+
+        <div id="chat-messages" class="chat-messages">
+          <div class="welcome-box">
+            <div class="orb"></div>
+            <h2>Ciao, sono OMNI</h2>
+            <p class="muted">La stessa intelligenza onnisciente sul tuo PC e sul tuo telefono Wi-Fi. Chiedimi qualsiasi cosa, carica foto/PDF o controlla il telefono.</p>
+            <div class="quick-chips">
+              <button class="chip" data-prompt="Quali sono le notizie più importanti di oggi in Italia?">📰 Notizie di oggi</button>
+              <button class="chip" data-prompt="Controlla lo stato completo del mio telefono e del mio PC">📊 Stato dispositivi</button>
+              <button class="chip" data-prompt="Leggi le ultime notifiche sul mio telefono">🔔 Notifiche telefono</button>
+              <button class="chip" data-prompt="Imposta una sveglia sul telefono alle 07:30">⏰ Sveglia 07:30</button>
+              <button class="chip" data-prompt="Guarda lo schermo del mio PC e dimmi cosa c'è aperto">👁️ Vedi schermo PC</button>
+              <button class="chip" data-prompt="Chiedi ad Antigravity di aggiungere una nuova funzione: ">⚡ Automodificati</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="live-activity" class="live-activity hidden"></div>
+        <div id="pending-attachments" class="pending-attachments hidden"></div>
+
+        <footer class="chat-composer glass">
+          <input id="file-input" type="file" accept="image/*,.pdf,.txt,.md,.csv,.json,.py,.js,.html" multiple hidden />
+          <button id="attach-btn" class="icon-btn" title="Allega foto, PDF o file">📎</button>
+          <textarea id="chat-input" rows="1" placeholder="Scrivi o parla a OMNI..."></textarea>
+          <button id="mic-btn" class="icon-btn mic-btn" title="Parla (Whisper GPU)">🎤</button>
+          <button id="send-btn" class="icon-btn send-btn" title="Invia">➤</button>
+        </footer>
+      </section>
+
+      <!-- TAB 2: TELEFONO WI-FI (ANDROID HUB) -->
+      <section id="tab-phone" class="tab-panel scroll-panel">
+        <div class="section-head">
+          <h2>📱 Telefono Wi-Fi (Android Hub)</h2>
+          <button id="phone-refresh-btn" class="btn small">Aggiorna</button>
+        </div>
+
+        <div id="phone-mode-banner" class="info-banner">
+          <span>☁️ In <strong>modalità Autonoma (PC spento)</strong> chiamate, WhatsApp, SMS, Maps, YouTube e Calendar funzionano dalla Chat a 1 tocco. Per il telecomando ADB remoto collega il <strong>Bridge PC Wi-Fi</strong> nella scheda Connetti.</span>
+        </div>
+
+        <div id="phone-status-card" class="card glass">
+          <div class="status-row">
+            <span id="adb-status-dot" class="dot offline"></span>
+            <strong id="adb-status-title">Controllo diretto Android non collegato</strong>
+          </div>
+          <div id="phone-metrics" class="metrics-grid"></div>
+        </div>
+
+        <div class="card glass">
+          <h3>Telecomando Rapido</h3>
+          <div class="remote-grid">
+            <button class="btn remote-btn" data-phone-action="media" data-value="vol_down">🔉 Vol -</button>
+            <button class="btn remote-btn" data-phone-action="media" data-value="play_pause">⏯️ Play</button>
+            <button class="btn remote-btn" data-phone-action="media" data-value="vol_up">🔊 Vol +</button>
+            <button class="btn remote-btn" data-phone-action="media" data-value="back">↩️ Indietro</button>
+            <button class="btn remote-btn" data-phone-action="media" data-value="home">🏠 Home</button>
+            <button class="btn remote-btn" data-phone-action="media" data-value="notifications">🔔 Notifiche</button>
+            <button class="btn remote-btn" data-phone-action="find" data-value="">📣 Trova</button>
+            <button class="btn remote-btn" data-phone-action="clipboard_to_phone" data-value="">📋 Incolla PC</button>
+            <button class="btn remote-btn" id="btn-live-screen">📸 Schermo Live</button>
+          </div>
+          <div class="quick-apps">
+            <button class="chip" data-phone-action="open_app" data-value="whatsapp">WhatsApp</button>
+            <button class="chip" data-phone-action="open_app" data-value="telegram">Telegram</button>
+            <button class="chip" data-phone-action="open_app" data-value="youtube">YouTube</button>
+            <button class="chip" data-phone-action="open_app" data-value="spotify">Spotify</button>
+            <button class="chip" data-phone-action="open_app" data-value="maps">Maps</button>
+            <button class="chip" data-phone-action="open_app" data-value="chrome">Chrome</button>
+            <button class="chip" data-phone-action="open_app" data-value="fotocamera">Fotocamera</button>
+            <button class="chip" data-phone-action="open_app" data-value="impostazioni">Impostazioni</button>
+          </div>
+          <div id="live-screen-wrap" class="live-screen-wrap hidden">
+            <img id="live-screen-img" alt="Schermo Telefono Live" />
+          </div>
+        </div>
+
+        <div class="card glass">
+          <h3>Associa Android via Debug Wireless (Wi-Fi)</h3>
+          <ol class="steps-list">
+            <li>Sul telefono apri <strong>Impostazioni → Opzioni sviluppatore → Debug wireless</strong> e attivalo.</li>
+            <li>Tocca <strong>Associa dispositivo con codice di associazione</strong> e copia IP:Porta e Codice a 6 cifre qui sotto.</li>
+            <li>Torna indietro alla schermata Debug wireless e premi <strong>Connetti</strong> con l'IP:Porta principale.</li>
+          </ol>
+          <div class="form-row">
+            <input id="adb-pair-ip" type="text" placeholder="IP:Porta Associazione (es. 192.168.1.50:37421)" />
+            <input id="adb-pair-code" type="text" inputmode="numeric" placeholder="Codice 6 cifre" />
+            <button id="adb-pair-btn" class="btn primary">Associa</button>
+          </div>
+          <div class="form-row">
+            <input id="adb-conn-ip" type="text" placeholder="IP:Porta Connessione (es. 192.168.1.50:41235)" />
+            <button id="adb-conn-btn" class="btn primary">Connetti Wi-Fi</button>
+          </div>
+          <div class="btn-row">
+            <button id="adb-usb-btn" class="btn">🔌 Passa da USB a Wi-Fi (1 click)</button>
+            <button id="adb-disc-btn" class="btn danger">Disconnetti</button>
+          </div>
+          <p id="adb-feedback" class="feedback-text"></p>
+        </div>
+      </section>
+
+      <!-- TAB 3: MEMORIA & KNOWLEDGE BASE -->
+      <section id="tab-memory" class="tab-panel scroll-panel">
+        <div class="section-head">
+          <h2>🧠 Memoria & Documenti (Onniscienza)</h2>
+        </div>
+
+        <div class="card glass">
+          <h3>Nuova Memoria Permanente</h3>
+          <div class="form-row">
+            <input id="mem-category" type="text" placeholder="Categoria (es. lavoro, famiglia)" style="max-width: 190px;" />
+            <input id="mem-content" type="text" placeholder="Cosa deve ricordare OMNI per sempre?" />
+            <button id="mem-add-btn" class="btn primary">Salva</button>
+          </div>
+          <div id="memories-list" class="items-list"></div>
+        </div>
+
+        <div class="card glass">
+          <h3>Knowledge Base (PDF, Note, Foto, CSV)</h3>
+          <p class="muted">Carica documenti qui: OMNI li legge, li riassume e li ricorda in ogni conversazione su telefono e PC.</p>
+          <div class="upload-zone" id="kb-drop-zone">
+            <input id="kb-file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.py,.js,.html,image/*" hidden />
+            <button id="kb-upload-btn" class="btn primary">📤 Carica Documenti</button>
+            <span id="kb-upload-status" class="muted"></span>
+          </div>
+          <div id="kb-list" class="items-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PROMEMORIA & TASK -->
+      <section id="tab-tasks" class="tab-panel scroll-panel">
+        <div class="section-head">
+          <h2>✅ Promemoria & Task</h2>
+        </div>
+        <div class="card glass">
+          <h3>Aggiungi Promemoria</h3>
+          <div class="form-row">
+            <input id="task-title" type="text" placeholder="Es. Chiamare Marco / Pagare bolletta" />
+            <input id="task-due" type="datetime-local" />
+            <button id="task-add-btn" class="btn primary">Aggiungi</button>
+          </div>
+          <div id="tasks-list" class="items-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: CONNETTI & IMPOSTAZIONI -->
+      <section id="tab-connect" class="tab-panel scroll-panel">
+        <div class="section-head">
+          <h2>📡 Modalità, Antigravity & Impostazioni</h2>
+        </div>
+
+        <div class="card glass">
+          <h3>⚡ Auto-Modifica con Antigravity</h3>
+          <div class="status-row">
+            <span id="ag-status-dot" class="dot offline"></span>
+            <strong id="ag-status-text">Antigravity non ancora verificato</strong>
+          </div>
+          <p class="muted">Descrivi qualsiasi nuova funzione, miglioria grafica o correzione: OMNI la invia ad Antigravity, che modifica il codice, testa tutto, ripubblica l'app sul telefono e riavvia il server in automatico.</p>
+          <div class="form-row">
+            <input id="ag-instruction" type="text" placeholder="Es. Aggiungi un calcolatore di preventivi con esportazione PDF..." />
+            <button id="ag-submit-btn" class="btn primary">⚡ Modifica, Testa & Riavvia</button>
+          </div>
+          <div class="btn-row" style="margin-bottom: 8px;">
+            <button id="ag-reload-btn" class="btn small">🔄 Aggiorna App</button>
+          </div>
+          <div id="ag-queue-box" class="info-banner hidden" style="margin-bottom: 10px;">
+            <div id="ag-queue-text"></div>
+            <button id="ag-flush-queue-btn" class="btn small primary" style="margin-top: 8px;">🚀 Invia coda ad Antigravity</button>
+          </div>
+          <div id="ag-jobs-list" class="items-list"></div>
+        </div>
+
+        <div class="card glass">
+          <h3>☁️ Modalità Autonoma sul Telefono (PC Spento)</h3>
+          <p class="muted">Inserisci la tua chiave Gemini (salvata solo nella memoria locale del dispositivo, MAI pubblicata sul server) per usare OMNI 24/7 anche a PC spento e in 4G/5G.</p>
+          <div class="form-row">
+            <input id="gemini-key-input" type="password" placeholder="Chiave Gemini API (AIza...)" autocomplete="off" />
+            <button id="gemini-key-save-btn" class="btn primary">Salva Chiave</button>
+          </div>
+          <p id="gemini-key-status" class="feedback-text"></p>
+          <div class="form-row" style="margin-top: 12px;">
+            <input id="cloud-url-input" type="text" placeholder="URL App Cloud HTTPS (es. https://tuo-omni.web.app)" />
+            <button id="cloud-url-save-btn" class="btn">Salva URL</button>
+          </div>
+          <p class="hint-text">Dopo aver pubblicato la PWA con <code>Pubblica_App_Telefono_Firebase.bat</code>, incolla qui l'URL HTTPS: il QR Code qui sotto configurerà il telefono in 1 tocco!</p>
+        </div>
+
+        <div class="card glass">
+          <h3>🔗 Bridge PC Wi-Fi (Opzionale, a tua discrezione)</h3>
+          <p class="muted">Quando il PC è acceso sullo stesso Wi-Fi puoi collegarlo per sincronizzare chat/memorie e sbloccare controllo PC, ADB Android e Whisper GPU.</p>
+          <div class="form-row">
+            <input id="bridge-url-input" type="text" placeholder="Indirizzo PC (es. https://192.168.1.12:8443)" />
+            <input id="bridge-token-input" type="password" placeholder="Token Bridge PC" />
+          </div>
+          <label class="toggle-row">
+            <input id="bridge-auto-toggle" type="checkbox" checked />
+            <span>Collega e sincronizza automaticamente quando il PC è acceso sul Wi-Fi</span>
+          </label>
+          <div class="btn-row" style="margin-top: 10px;">
+            <button id="bridge-connect-btn" class="btn primary">🔗 Connetti & Sincronizza PC</button>
+            <button id="bridge-disconnect-btn" class="btn">☁️ Solo Telefono</button>
+            <button id="bridge-cert-btn" class="btn">🔓 Autorizza Certificato PC</button>
+          </div>
+          <p id="bridge-status-text" class="feedback-text"></p>
+        </div>
+
+        <div class="card glass qr-card">
+          <div class="qr-box">
+            <canvas id="qr-canvas"></canvas>
+          </div>
+          <div class="qr-info">
+            <h3>QR Code Configurazione 1-Tap</h3>
+            <p class="muted">Inquadra dal telefono: imposta in automatico chiave Gemini + indirizzo Bridge PC Wi-Fi senza dover scrivere nulla.</p>
+            <div class="copy-row">
+              <input id="wifi-url-input" type="text" readonly />
+              <button id="copy-url-btn" class="btn small primary">Copia</button>
+            </div>
+            <div class="pin-box">PIN PC locale: <strong id="pin-display">------</strong></div>
+            <p class="hint-text">Con URL Cloud HTTPS l'app funziona ovunque anche a PC spento. Il link viene letto solo dal browser del telefono (la parte <code>#setup=...</code> non viaggia sui server).</p>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <h3>💾 Backup Locale, Voce & Preferenze</h3>
+          <div class="btn-row" style="margin-bottom: 12px;">
+            <button id="export-json-btn" class="btn">⬇️ Esporta Backup JSON</button>
+            <button id="import-json-btn" class="btn">⬆️ Importa Backup JSON</button>
+            <input id="import-json-input" type="file" accept=".json" hidden />
+          </div>
+          <div class="form-row">
+            <label for="voice-select">Voce Neurale Italiana (Bridge PC):</label>
+            <select id="voice-select"></select>
+          </div>
+          <div class="mini-info" id="engine-info">Motore ascolto: --</div>
+        </div>
+
+        <div class="card glass" id="pc-telemetry-card">
+          <h3>Telemetria PC Windows</h3>
+          <div id="pc-metrics" class="metrics-grid"><div class="muted">Connetti il Bridge PC Wi-Fi per vedere CPU, RAM e disco.</div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <audio id="tts-audio" preload="auto" playsinline></audio>
+  <script src="./qr.js"></script>
+  <script src="./local_store.js"></script>
+  <script src="./autonomous_brain.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
